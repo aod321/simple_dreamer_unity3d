@@ -1,0 +1,25 @@
+[project]
+name = "simple-dreamer-unity3d"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "colorama>=0.4.6",
+    "dm-env-rpc>=1.1.6",
+    "docker>=7.1.0",
+    "einops>=0.8.1",
+    "fastwfc",
+    "grpcio>=1.76.0",
+    "gymnasium>=1.2.2",
+    "numpy==1.26.4",
+    "opencv-python>=4.11.0.86",
+    "portpicker>=1.6.0",
+    "pygame>=2.6.1",
+    "scipy>=1.16.3",
+    "stable-baselines3>=2.7.0",
+    "tqdm>=4.67.1",
+]
+
+[tool.uv.sources]
+fastwfc = { git = "https://github.com/aod321/xland_fastwfc.git" }
