@@ -1,0 +1,64 @@
+from WFCUnity3DEnv_fastwfc import WFCUnity3DEnv
+import cv2
+import pygame
+
+_FRAMES_PER_SEC = 50
+_FRAME_DELAY_MS = int(1000.0 // _FRAMES_PER_SEC)
+
+_ACTION_FORWARD = 0
+_ACTION_BACKWARD = 1
+_ACTION_LEFT = 2
+_ACTION_RIGHT = 3
+# ip = "192.168.123.139"
+ip = "0.0.0.0"
+KEY_TO_ACTION = {
+    pygame.K_UP: _ACTION_FORWARD,
+    pygame.K_DOWN: _ACTION_BACKWARD,
+    pygame.K_LEFT: _ACTION_LEFT,
+    pygame.K_RIGHT: _ACTION_RIGHT,
+}
+
+
+def _prepare_surface(image_obs):
+    image = cv2.rotate(image_obs, rotateCode=cv2.ROTATE_90_CLOCKWISE)
+    surface = pygame.surfarray.make_surface(image)
+    return pygame.transform.flip(surface, False, True)
+def main():
+    pygame.init()
+
+    port = 30051
+    timeout = 10
+    print("connecting to unity world")
+    env = WFCUnity3DEnv(host=ip, port=port)
+    window_surface = pygame.display.set_mode((84,84), 0, 32)
+    pygame.display.set_caption("world")
+    window_surface.fill((128, 128, 128))
+    with env:
+        frame = env.reset()
+        last_surface = _prepare_surface(frame)
+        keep_running = True
+        while keep_running:
+            requested_action = None
+            for event in pygame.event.get():
+                if event.type == pygame.QUIT:
+                    keep_running = False
+                    break
+                elif event.type == pygame.KEYDOWN:
+                    if event.key in KEY_TO_ACTION:
+                        requested_action = KEY_TO_ACTION[event.key]
+                    elif event.key == pygame.K_ESCAPE:
+                        keep_running = False
+                        break
+            if requested_action is not None:
+                image_obs, reward, done, _ = env.step(requested_action)
+                last_surface = _prepare_surface(image_obs)
+                if done:
+                    frame = env.reset()
+                    last_surface = _prepare_surface(frame)
+            if last_surface is not None:
+                window_surface.blit(last_surface, (0, 0))
+                pygame.display.update()
+            pygame.time.wait(_FRAME_DELAY_MS)
+        
+if __name__ == "__main__":
+    main()

@@ -185,28 +185,32 @@ def _wrap_send(send):
     raise
 
 
-def _connect_to_environment(port, create_world_settings, join_world_settings, host="0.0.0.0"):
+def _connect_to_environment(port, create_world_settings, join_world_settings, host="0.0.0.0",
+                            world_name=None):
   """Helper function for connecting to a running dm_env_rpc environment."""
   channel, connection = _create_channel_and_connection(port, host=host)
   original_send = connection.send
   connection.send = lambda request: _wrap_send(lambda: original_send(request))
-  create_world_settings = {
-      key: (value if isinstance(value, dm_env_rpc_pb2.Tensor) else
-            tensor_utils.pack_tensor(value))
-      for key, value in create_world_settings.items()
-  }
+  packed_create_settings = None
+  if create_world_settings:
+    packed_create_settings = {
+        key: (value if isinstance(value, dm_env_rpc_pb2.Tensor) else
+              tensor_utils.pack_tensor(value))
+        for key, value in create_world_settings.items()
+    }
+    world_name = connection.send(
+        dm_env_rpc_pb2.CreateWorldRequest(
+            settings=packed_create_settings)).world_name
   join_world_settings = {
       key: (value if isinstance(value, dm_env_rpc_pb2.Tensor) else
             tensor_utils.pack_tensor(value))
       for key, value in join_world_settings.items()
   }
-  world_name = connection.send(
-      dm_env_rpc_pb2.CreateWorldRequest(
-          settings=create_world_settings)).world_name
+  target_world = world_name or "World_0"
   specs = connection.send(
       dm_env_rpc_pb2.JoinWorldRequest(
-          world_name=world_name, settings=join_world_settings)).specs
-  return _ConnectionDetails(channel=channel, connection=connection, specs=specs), world_name
+          world_name=target_world, settings=join_world_settings)).specs
+  return _ConnectionDetails(channel=channel, connection=connection, specs=specs), target_world
 
 
 class EnvironmentSettings(typing.NamedTuple):
@@ -223,7 +227,7 @@ class EnvironmentSettings(typing.NamedTuple):
       num_action_repeats: Number of times to step the environment with the
         provided action in calls to `step()`.
   """
-  create_world_settings: dict
+  create_world_settings: typing.Optional[dict]
   join_world_settings: dict
   # seed: int
   # level_name: str
@@ -232,6 +236,7 @@ class EnvironmentSettings(typing.NamedTuple):
   # episode_length_seconds: float = 120.0
   num_action_repeats: int = 1
   timescale: int = 2
+  world_name: typing.Optional[str] = None
 
 
 def _validate_environment_settings(settings):
@@ -283,8 +288,11 @@ def load_from_disk(path, settings):
   if process.poll() is not None:
     raise RuntimeError('Failed to start unity tasks process correctly.')
 
+  connection_details = _connect_to_environment(
+      port, settings.create_world_settings, settings.join_world_settings,
+      world_name=settings.world_name)
   return _DemoTasksProcessEnv(
-      _connect_to_environment(port, settings.create_world_settings,settings.join_world_settings), _TASK_OBSERVATIONS,
+      connection_details, _TASK_OBSERVATIONS,
       settings.num_action_repeats, process), port
 
 
@@ -319,6 +327,9 @@ def load_from_docker(settings, name):
       detach=True,
       ports={_DOCKER_INTERNAL_GRPC_PORT: port})
 
+  connection_details = _connect_to_environment(
+      port, settings.create_world_settings, settings.join_world_settings,
+      world_name=settings.world_name)
   return _DemoTasksContainerEnv(
-      _connect_to_environment(port, settings.create_world_settings,settings.join_world_settings), _TASK_OBSERVATIONS,
+      connection_details, _TASK_OBSERVATIONS,
       settings.num_action_repeats, container), port
